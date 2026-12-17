@@ -15,9 +15,17 @@ Upstream Freefall imported as `brain/`, audited (`docs/REPOSITORY_AUDIT.md`), up
 - PowerShell scripts for setup, build, install, logs and tests. ✅ run with PowerShell 7
 - **Open**: install and check on the Pixel 10 Pro XL; first reply from real Claude (needs your API key on your PC); run the scripts under Windows PowerShell 5.1 on Windows itself.
 
-## Milestone 2: Providers and model choice (Phase 4) ⬜
+## Milestone 2: Providers and model choice (Phase 4) 🟡
 
-OpenAI, Gemini, OpenRouter, Ollama and LM Studio through the upstream adapters already in `brain/`; per-model health; fallback chain on provider failure; token and cost tracking per message; privacy settings (what is stored, for how long). On the phone: switch models in Settings, watch the cost line, pull the network and see the fallback.
+Split in two so each half can be tried on the phone.
+
+**2a: providers, health and fallback.** 🟡 Built and tested here (backend 39 tests, Android 42 tests, every provider adapter run against a stand-in of its API).
+- Claude, OpenAI, Gemini and OpenRouter through the upstream adapters, unchanged; Ollama and LM Studio models on your PC found automatically.
+- Health checks that list each provider's models (no tokens spent): rejected keys, unreachable providers and unknown model ids are shown in Settings instead of failing at send time.
+- Fallback to another model when the chosen one fails before writing anything, only when the app allows it, never from a local model to the cloud; every reply names the model that wrote it.
+- **Open**: the on-phone check, and real replies from each cloud provider (needs your keys on your PC; this environment cannot reach the providers).
+
+**2b: cost and privacy.** ⬜ Token and cost tracking per reply and per conversation; privacy settings (keep conversations for how long, which providers may receive them); the same switches enforced on the server.
 
 ## Milestone 3: First iOS build against the same backend (Phase 8, early) ⬜
 

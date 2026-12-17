@@ -31,11 +31,16 @@ Open two PowerShell windows in the repository folder.
 
 **Window 1: backend.**
 ```powershell
-# Optional: real Claude replies. The key stays on your PC; it is never put in the app.
-$env:ANTHROPIC_API_KEY = 'sk-ant-...'
+# Optional: real AI replies. Set the keys you have; they stay on your PC and are never put in the app.
+$env:ANTHROPIC_API_KEY  = 'sk-ant-...'   # Claude
+$env:OPENAI_API_KEY     = 'sk-...'       # OpenAI
+$env:GEMINI_API_KEY     = '...'          # Google Gemini
+$env:OPENROUTER_API_KEY = 'sk-or-...'    # OpenRouter
 .\scripts\dev-start.ps1
 ```
-The first run creates `backend\.venv` and installs dependencies. With a key, the default model is Claude Opus 5.5. Without one, the server uses `dev:echo`, which repeats your message word by word, so you can test the app without spending anything. The script also runs `adb reverse tcp:8000 tcp:8000` for each connected phone, so the app's `127.0.0.1:8000` reaches your PC. Leave this window open.
+The first run creates `backend\.venv` and installs dependencies. The script says which keys it found (never their values) and makes the first of Claude, OpenAI, Gemini and OpenRouter that has a key the default model. With no key, the server uses `dev:echo`, which repeats your message word by word, so you can test the app without spending anything.
+
+**Local models.** If [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai) runs on the same PC (Ollama on port 11434; in LM Studio, start its local server on port 1234), the models installed there appear in the app's model list within 30 seconds, under "on your server". The conversation then stays on your PC. A local model never hands over to a cloud model, even with the backup switch on. The script also runs `adb reverse tcp:8000 tcp:8000` for each connected phone, so the app's `127.0.0.1:8000` reaches your PC. Leave this window open.
 
 **Window 2: build, install, start.**
 ```powershell
@@ -80,6 +85,11 @@ adb shell am start -n app.freefall.mobile.dev/app.freefall.mobile.MainActivity
 | 9 | Rotation and keyboard | Rotate during a reply; the keyboard does not cover the input |
 | 10 | Kill and reopen | Swipe the app away and reopen: no introduction, the last conversation can be opened from History |
 | 11 | Copy | Long reply → copy icon → paste elsewhere |
+| 12 | Model list | Settings → Model: models grouped by provider; models whose provider has no key are under **Unavailable (n)** with the reason; **Check providers again** refreshes |
+| 13 | Switch model | Pick another model, send: the caption under the reply names that model |
+| 14 | Backup model | Start the backend with a wrong Claude key and a real key for another provider (e.g. `$env:ANTHROPIC_API_KEY='sk-ant-wrong'`, plus `OPENAI_API_KEY`). Claude becomes the server default, and Settings lists it under **Unavailable** with "Anthropic refused the server's API key". Keep the model on the server default and send: the reply comes from the other provider, captioned **Answered by …: Claude Opus 5.5 was unavailable** |
+| 15 | Backup off | Turn off **Use a backup model if the chosen one fails** and repeat 14: a clear error instead, no other provider is used |
+| 16 | Local model (optional) | With Ollama running and a model pulled (`ollama pull llama3.2`), it appears under **Ollama · on your server** and answers |
 
 Report anything odd with the output of `.\scripts\android-logcat.ps1 -Dump`.
 

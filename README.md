@@ -2,11 +2,11 @@
 
 A native Android and iOS AI assistant built on the [Freefall](https://github.com/walidboulanouar/freefall) agent brain.
 
-**Status: Milestone 1.** A native Android app (Kotlin, Jetpack Compose) chats with a development backend (FastAPI) that calls Claude through Freefall's provider layer. Both are tested; installation on a real phone is the next check. The iOS client has not been started. See [the roadmap](docs/DEVICE_FIRST_ROADMAP.md) and [test results](docs/TEST_RESULTS.md).
+**Status: Milestone 2a.** A native Android app (Kotlin, Jetpack Compose) chats with a development backend (FastAPI) built on Freefall's provider layer: Claude, OpenAI, Gemini, OpenRouter, and Ollama or LM Studio models on your own PC, with provider health checks and an opt-in backup model when the chosen one fails. Everything is tested here; installation on a real phone is the next check. The iOS client has not been started. See [the roadmap](docs/DEVICE_FIRST_ROADMAP.md) and [test results](docs/TEST_RESULTS.md).
 
-| Chat | Dark | History |
-|---|---|---|
-| ![Chat](docs/screenshots/06_chat_conversation.png) | ![Dark chat](docs/screenshots/04_chat_dark.png) | ![History](docs/screenshots/07_history.png) |
+| Chat | Backup model | Models | History |
+|---|---|---|---|
+| ![Chat](docs/screenshots/06_chat_conversation.png) | ![A backup model answered](docs/screenshots/09_chat_fallback.png) | ![Models by provider](docs/screenshots/10_settings_models.png) | ![History](docs/screenshots/07_history.png) |
 
 ## Repository layout
 
@@ -24,7 +24,8 @@ Full steps with phone setup: [docs/ANDROID_TESTING.md](docs/ANDROID_TESTING.md).
 
 ```powershell
 # window 1: backend (Claude when the key is set, otherwise a keyless echo model)
-$env:ANTHROPIC_API_KEY = 'sk-ant-...'      # optional; stays on your PC
+$env:ANTHROPIC_API_KEY = 'sk-ant-...'      # optional, as are OPENAI_API_KEY, GEMINI_API_KEY,
+                                           # OPENROUTER_API_KEY; they stay on your PC
 .\scripts\dev-start.ps1
 
 # window 2: phone on USB with USB debugging on

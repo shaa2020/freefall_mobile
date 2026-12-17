@@ -2,6 +2,38 @@
 
 Newest first. "Here" means the Linux cloud container used for development: no phone, no emulator (no KVM), no Mac.
 
+## 2026-12-17: Milestone 2a (providers, health checks, fallback)
+
+### Automated
+
+| Suite | Command | Result |
+|---|---|---|
+| Backend | `pytest` in `backend/` | **39 passed** (17 from Milestone 1, 22 new) |
+| Provider paths | `tests/test_provider_paths.py` | Passed: OpenAI Responses, Gemini `streamGenerateContent` and OpenRouter chat completions through the upstream adapters, against local stand-ins of each API; streamed text and token usage stored; each key sent only in its vendor's header (`authorization`, `x-goog-api-key`, `x-api-key`), never in a URL or a response. Ollama models discovered (embedding models left out) and answering. A rejected Claude key is reported and fallback moves to OpenAI |
+| Fallback rules | `tests/test_fallback.py` | Passed: backup answers when the chosen model fails first; at most `max_fallbacks`; none unless the client asks; none after text was written; local → cloud never; dev models never; providers without a key skipped; operator order followed; all failing → `no_model_available`; a failed model is `degraded` for 60 s |
+| Settings, migration | `tests/test_api.py` | Passed: unknown providers refused, local discovery only in development unless asked; a Milestone 1 database is upgraded in place |
+| Android JVM | `gradlew :app:testDevDebugUnitTest` | **42 passed**: new tests for the `fallback` event and `allow_fallback` request field, model status parsing (and older servers), provider re-check, model grouping, view-model labels and the app flow below |
+| Android app flow | `AppFlowTest.backupModelIsNamedAndModelsAreGroupedByProvider` | Passed: the real app against a scripted server: the reply is captioned "Answered by GPT-6 Luna: Claude Opus 5.5 was unavailable"; the app sent `allow_fallback: true`; Settings groups models by provider with statuses (screenshots `09_chat_fallback`, `10_settings_models`) |
+| All via script | `scripts/android-test.ps1 -E2E -Screenshots` | `All requested tests passed` |
+
+### Builds
+
+| Build | Result |
+|---|---|
+| `assembleDevDebug` | ✅ `app-dev-debug.apk`, 38.9 MB, version 0.2.0 (code 2) |
+| `assembleProdRelease` | ✅ `app-prod-release-unsigned.apk`, 3.4 MB |
+
+### Manual checks here
+
+- Real server, health loop: providers without keys `not_configured`; Ollama and LM Studio `unreachable` (not installed here); OpenAI `unreachable` (this environment's network blocks api.openai.com); no key value in the log; the loop stops cleanly at shutdown.
+- `dev-start.ps1` with only `GEMINI_API_KEY` set: reports "Google Gemini: key found in GEMINI_API_KEY" and makes `gemini:gemini-3.1-flash-lite` the default, without printing the key.
+
+### Not yet verified
+
+- ❌ On the phone (no device can be attached here).
+- ❌ Real replies from Claude, OpenAI, Gemini or OpenRouter, and real model-list checks against them: no keys, and this environment cannot reach those hosts. The default model ids (`gpt-6-astra`, `gpt-6-luna`, `gemini-3.1-pro-preview`, `gemini-3.1-flash-lite`, the OpenRouter ids) come from upstream Freefall and the vendors' docs; the health check marks any the provider does not list as "not found".
+- ❌ Real Ollama / LM Studio (exercised only against a stand-in).
+
 ## 2026-12-17: Milestone 1 (first Android app + development backend)
 
 ### Automated
