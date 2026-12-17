@@ -66,6 +66,25 @@ function Get-Gradlew {
     return (Join-Path $AndroidDir 'gradlew')
 }
 
+# Gradle needs a JDK 17+. When neither JAVA_HOME nor java on PATH is set, use the JDK bundled with Android Studio.
+function Set-JavaHome {
+    if ($env:JAVA_HOME -and (Test-Path $env:JAVA_HOME)) { return }
+    if (Get-Command java -ErrorAction SilentlyContinue) { return }
+    $candidates = @()
+    if ($OnWindows) {
+        foreach ($root in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA)) {
+            if ($root) { $candidates += (Join-Path $root 'Android\Android Studio\jbr'); $candidates += (Join-Path $root 'Programs\Android Studio\jbr') }
+        }
+    } else {
+        $candidates += @('/Applications/Android Studio.app/Contents/jbr/Contents/Home', '/opt/android-studio/jbr')
+        if ($env:HOME) { $candidates += (Join-Path $env:HOME 'android-studio/jbr') }
+    }
+    foreach ($c in $candidates) {
+        if ($c -and (Test-Path $c)) { $env:JAVA_HOME = $c; Write-Step "Java: $c (bundled with Android Studio)"; return }
+    }
+    Fail 'No Java found. Install Android Studio (it bundles a JDK) or set JAVA_HOME to a JDK 17 or later.'
+}
+
 function Get-Python {
     foreach ($name in @('py', 'python', 'python3')) {
         $cmd = Get-Command $name -ErrorAction SilentlyContinue

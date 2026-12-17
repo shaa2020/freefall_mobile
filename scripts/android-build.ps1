@@ -15,6 +15,7 @@ param(
 $sdk = Get-SdkDir
 if (-not $sdk) { Fail 'Android SDK not found. Install Android Studio, open it once so it installs the SDK, or set ANDROID_HOME.' }
 $env:ANDROID_HOME = $sdk
+Set-JavaHome
 Write-Step "Android SDK: $sdk"
 
 $task = 'assemble' + $Flavor.Substring(0, 1).ToUpper() + $Flavor.Substring(1) + $BuildType.Substring(0, 1).ToUpper() + $BuildType.Substring(1)

@@ -49,6 +49,7 @@ try {
     $sdk = Get-SdkDir
     if (-not $sdk) { Fail 'Android SDK not found (set ANDROID_HOME).' }
     $env:ANDROID_HOME = $sdk
+    Set-JavaHome
     $gradleArgs = @(':app:testDevDebugUnitTest', '--console=plain')
     if ($e2eUrl) { $gradleArgs += "-Pe2e=$e2eUrl" }
     if ($Screenshots) { $gradleArgs += '-Pscreenshots=true' }
