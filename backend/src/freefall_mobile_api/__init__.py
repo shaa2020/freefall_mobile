@@ -5,4 +5,4 @@ model call, so Claude, OpenAI, Gemini, OpenRouter, Ollama and LM Studio all go
 through the same thin, key-redacting HTTP adapters as the desktop agent.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

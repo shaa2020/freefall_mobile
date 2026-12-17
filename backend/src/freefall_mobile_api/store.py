@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS messages (
   model TEXT,
   input_tokens INTEGER,
   output_tokens INTEGER,
-  created_at REAL NOT NULL
+  created_at REAL NOT NULL,
+  fallback_from TEXT
 );
 CREATE INDEX IF NOT EXISTS messages_conversation ON messages(conversation_id, created_at);
 """
@@ -64,6 +65,8 @@ class StoredMessage:
     input_tokens: int | None
     output_tokens: int | None
     created_at: float
+    # The model that was asked first and failed, when a backup model answered.
+    fallback_from: str | None = None
 
     def dict(self) -> dict:
         return asdict(self)
@@ -86,8 +89,15 @@ class Store:
         if self.path != ":memory:":
             self._db.execute("PRAGMA journal_mode = WAL")
         self._db.executescript(SCHEMA)
+        self._migrate()
         # A server that stopped mid-reply leaves 'streaming' rows behind.
         self._db.execute("UPDATE messages SET status = 'error' WHERE status = 'streaming'")
+
+    def _migrate(self) -> None:
+        """Bring a database made by an earlier version up to this schema."""
+        columns = {r["name"] for r in self._db.execute("PRAGMA table_info(messages)")}
+        if "fallback_from" not in columns:
+            self._db.execute("ALTER TABLE messages ADD COLUMN fallback_from TEXT")
 
     def close(self) -> None:
         with self._lock:
@@ -179,18 +189,21 @@ class Store:
         status: str,
         input_tokens: int | None = None,
         output_tokens: int | None = None,
+        model: str | None = None,
+        fallback_from: str | None = None,
     ) -> None:
+        """Store the final text. `model` replaces the stored one when a backup model answered."""
         with self._lock:
             self._db.execute(
-                "UPDATE messages SET content = ?, status = ?, input_tokens = ?, output_tokens = ?"
-                " WHERE id = ? AND user_id = ?",
-                (content, status, input_tokens, output_tokens, message_id, user_id),
+                "UPDATE messages SET content = ?, status = ?, input_tokens = ?, output_tokens = ?,"
+                " model = COALESCE(?, model), fallback_from = ? WHERE id = ? AND user_id = ?",
+                (content, status, input_tokens, output_tokens, model, fallback_from, message_id, user_id),
             )
 
     def messages(self, user_id: str, conversation_id: str, limit: int | None = None) -> list[StoredMessage]:
         sql = (
-            "SELECT id, conversation_id, role, content, status, model, input_tokens, output_tokens, created_at"
-            " FROM messages WHERE conversation_id = ? AND user_id = ? ORDER BY created_at"
+            "SELECT id, conversation_id, role, content, status, model, input_tokens, output_tokens, created_at,"
+            " fallback_from FROM messages WHERE conversation_id = ? AND user_id = ? ORDER BY created_at"
         )
         with self._lock:
             rows = self._db.execute(sql, (conversation_id, user_id)).fetchall()

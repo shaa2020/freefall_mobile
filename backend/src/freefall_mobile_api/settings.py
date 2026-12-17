@@ -12,6 +12,8 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import catalog
+
 ENVIRONMENTS = ("development", "staging", "production")
 
 
@@ -43,12 +45,15 @@ class Settings:
     db_path: Path = Path("data/freefall-mobile.sqlite3")
     default_model: str = "anthropic:claude-opus-5-5"
     # Models a client may pick. The default model is always allowed.
-    allowed_models: tuple[str, ...] = (
-        "anthropic:claude-opus-5-5",
-        "anthropic:claude-sonnet-5-5",
-        "anthropic:claude-haiku-5-5",
-        "dev:echo",
-    )
+    allowed_models: tuple[str, ...] = catalog.DEFAULT_MODELS
+    # Fallback: the order to try other models in when a client allows it
+    # (empty: the order models are offered in), and how many to try at most.
+    fallback_models: tuple[str, ...] = ()
+    max_fallbacks: int = 2
+    # Local model servers whose installed models are offered automatically.
+    local_providers: tuple[str, ...] = ()
+    # Seconds between provider checks (model lists, no tokens). 0: never.
+    health_interval_s: float = 0
     max_tokens: int = 16000
     max_message_chars: int = 32000
     history_messages: int = 40
@@ -74,6 +79,11 @@ class Settings:
             raise SettingsError(f"{self.env} needs FFM_API_TOKENS: anonymous access is development only")
         if self.env == "production" and "dev:echo" in self.all_models:
             raise SettingsError("dev:echo is a development model and cannot be offered in production")
+        if self.max_fallbacks < 0 or self.health_interval_s < 0:
+            raise SettingsError("FFM_MAX_FALLBACKS and FFM_HEALTH_INTERVAL_S cannot be negative")
+        unknown = [v for v in self.local_providers if v not in catalog.LOCAL_DISCOVERY]
+        if unknown:
+            raise SettingsError(f"FFM_LOCAL_PROVIDERS can only name {', '.join(catalog.LOCAL_DISCOVERY)}")
         if self.max_tokens < 1 or self.max_message_chars < 1 or self.history_messages < 1:
             raise SettingsError("FFM_MAX_TOKENS, FFM_MAX_MESSAGE_CHARS and FFM_HISTORY_MESSAGES must be positive")
 
@@ -92,17 +102,27 @@ class Settings:
         allowed = tuple(_split(e["FFM_ALLOWED_MODELS"])) if e.get("FFM_ALLOWED_MODELS") else base.allowed_models
         if env == "production" and not e.get("FFM_ALLOWED_MODELS"):
             allowed = tuple(m for m in allowed if not m.startswith("dev:"))
+        default_model = e.get("FFM_DEFAULT_MODEL", base.default_model).strip()
+        for spec in (default_model, *allowed, *_split(e.get("FFM_FALLBACK_MODELS", ""))):
+            if not catalog.known_vendor(spec):
+                raise SettingsError(f"unknown model provider in {spec!r}; known: {', '.join(sorted(catalog.PROVIDERS))}")
+        # Ollama and LM Studio on this machine are looked for in development only, unless asked.
+        local_default = ",".join(catalog.LOCAL_DISCOVERY) if env == "development" else ""
         try:
             settings = cls(
                 env=env,
                 db_path=Path(e.get("FFM_DB_PATH", str(base.db_path))),
-                default_model=e.get("FFM_DEFAULT_MODEL", base.default_model).strip(),
+                default_model=default_model,
                 allowed_models=allowed,
                 max_tokens=int(e.get("FFM_MAX_TOKENS", base.max_tokens)),
                 max_message_chars=int(e.get("FFM_MAX_MESSAGE_CHARS", base.max_message_chars)),
                 history_messages=int(e.get("FFM_HISTORY_MESSAGES", base.history_messages)),
                 api_tokens=_parse_tokens(e.get("FFM_API_TOKENS", "")),
                 log_level=e.get("FFM_LOG_LEVEL", base.log_level).upper(),
+                fallback_models=tuple(_split(e.get("FFM_FALLBACK_MODELS", ""))),
+                max_fallbacks=int(e.get("FFM_MAX_FALLBACKS", base.max_fallbacks)),
+                local_providers=tuple(v.lower() for v in _split(e.get("FFM_LOCAL_PROVIDERS", local_default))),
+                health_interval_s=float(e.get("FFM_HEALTH_INTERVAL_S", 300)),
             )
         except ValueError as exc:
             if isinstance(exc, SettingsError):

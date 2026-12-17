@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "freefall-mobile-api"
-version = "0.1.0"
+version = "0.2.0"
 description = "Freefall Mobile development API: chat, conversations and tasks over the Freefall brain's provider layer"
 license = { text = "MIT" }
 requires-python = ">=3.11"

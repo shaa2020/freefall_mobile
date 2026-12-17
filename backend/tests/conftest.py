@@ -46,13 +46,49 @@ class FailingModel:
         return Usage()
 
 
+class PreFailModel:
+    """Fails before writing anything, like an overloaded or unreachable provider."""
+
+    def __init__(self, spec: str, status: int):
+        self.spec = spec
+        self.status = status
+
+    async def stream(self, messages, max_tokens) -> AsyncIterator[str]:
+        raise ProviderError(f"HTTP {self.status} from host: down", status=self.status)
+        yield  # pragma: no cover
+
+    def usage(self) -> Usage:
+        return Usage()
+
+
+class OkModel:
+    def __init__(self, spec: str):
+        self.spec = spec
+
+    async def stream(self, messages, max_tokens) -> AsyncIterator[str]:
+        for word in ("Backup", " answer."):
+            yield word
+
+    def usage(self) -> Usage:
+        return Usage(10, 2)
+
+
 class TestRegistry(ModelRegistry):
+    __test__ = False  # a helper, not a test class
+
+    def configured(self, spec):
+        return spec.startswith("test:") or super().configured(spec)
+
     def create(self, spec):
         spec = spec or self.default
         if spec == "test:slow":
             return SlowModel()
         if spec.startswith("test:fail"):
             return FailingModel(int(spec.rsplit(":", 1)[1]))
+        if spec.startswith("test:prefail"):
+            return PreFailModel(spec, int(spec.rsplit(":", 1)[1]))
+        if spec.startswith("test:ok"):
+            return OkModel(spec)
         if spec == "dev:echo":
             return EchoModel(delay_s=0)
         return super().create(spec)

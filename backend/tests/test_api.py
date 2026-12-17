@@ -177,3 +177,46 @@ def test_concurrent_stream_limit(client):
     client.app.state.tasks._per_user["dev-user"] = 3
     r = client.post("/v1/chat", json={"message": "hi"})
     assert r.status_code == 429 and r.json()["error"]["code"] == "too_many_streams"
+
+
+def test_model_settings_from_the_environment():
+    s = Settings.from_env({"FFM_DB_PATH": ":memory:"})
+    assert "openai:gpt-6-luna" in s.allowed_models and "dev:echo" in s.allowed_models
+    assert s.local_providers == ("ollama", "lmstudio")  # looked for on this machine in development
+    s = Settings.from_env({"FFM_ENV": "production", "FFM_API_TOKENS": "u:" + "t" * 40})
+    assert s.local_providers == () and not any(m.startswith("dev:") for m in s.all_models)
+    s = Settings.from_env({"FFM_LOCAL_PROVIDERS": "", "FFM_FALLBACK_MODELS": "openai:gpt-6-luna",
+                           "FFM_MAX_FALLBACKS": "1"})
+    assert s.local_providers == () and s.fallback_models == ("openai:gpt-6-luna",) and s.max_fallbacks == 1
+    with pytest.raises(SettingsError, match="unknown model provider"):
+        Settings.from_env({"FFM_ALLOWED_MODELS": "chatgpt:gpt-6"})
+    with pytest.raises(SettingsError, match="unknown model provider"):
+        Settings.from_env({"FFM_FALLBACK_MODELS": "nope:model"})
+    with pytest.raises(SettingsError, match="FFM_LOCAL_PROVIDERS"):
+        Settings.from_env({"FFM_LOCAL_PROVIDERS": "vllm"})
+
+
+def test_database_from_an_earlier_version_is_upgraded(tmp_path):
+    import sqlite3
+
+    from freefall_mobile_api.store import Store
+
+    path = tmp_path / "old.sqlite3"
+    db = sqlite3.connect(path)
+    db.executescript("""
+    CREATE TABLE conversations (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, title TEXT NOT NULL,
+      created_at REAL NOT NULL, updated_at REAL NOT NULL);
+    CREATE TABLE messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, user_id TEXT NOT NULL,
+      role TEXT NOT NULL, content TEXT NOT NULL, status TEXT NOT NULL, model TEXT,
+      input_tokens INTEGER, output_tokens INTEGER, created_at REAL NOT NULL);
+    INSERT INTO conversations VALUES ('c1', 'u', 'Old', 1, 1);
+    INSERT INTO messages VALUES ('m1', 'c1', 'u', 'assistant', 'old reply', 'complete', 'dev:echo', 1, 1, 1);
+    """)
+    db.close()
+    store = Store(path)
+    [old] = store.messages("u", "c1")
+    assert old.content == "old reply" and old.fallback_from is None
+    store.finish_message("u", "m1", "new", "complete", 1, 2, "test:ok", "test:prefail:503")
+    [new] = store.messages("u", "c1")
+    assert (new.model, new.fallback_from) == ("test:ok", "test:prefail:503")
+    store.close()

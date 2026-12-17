@@ -57,6 +57,9 @@ def from_provider(exc: BaseException) -> ApiError:
             False,
             "Pick another model in Settings.",
         )
-    if retryable:
-        return ApiError("provider_unavailable", "The AI provider could not be reached.", 503, True, advice)
+    # Any 5xx is the provider's own trouble, including Anthropic's 529 "overloaded",
+    # which the brain does not count as a blip.
+    if retryable or (status is not None and 500 <= status < 600):
+        return ApiError("provider_unavailable", "The AI provider could not be reached.", 503, True,
+                        advice or "Try again in a minute or pick another model.")
     return ApiError("provider_error", "The AI provider returned an error.", 502, False, advice)
