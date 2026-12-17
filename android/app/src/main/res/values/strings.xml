@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- app_name comes from the build flavor (Freefall, Freefall Dev, Freefall Staging). -->
+    <string name="tagline">Your assistant, on your phone.</string>
+</resources>

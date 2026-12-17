@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- canopy -->
+    <path android:pathData="M30,50 C30,34 42,26 54,26 C66,26 78,34 78,50 C72,46 66,46 62,50 C58,46 50,46 46,50 C42,46 36,46 30,50 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="54" android:startY="26" android:endX="54" android:endY="50" android:type="linear">
+                <item android:offset="0" android:color="#FF8DB3EC" />
+                <item android:offset="0.55" android:color="#FFF6C9A8" />
+                <item android:offset="1" android:color="#FFF4A27C" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- lines -->
+    <path android:strokeColor="#FFC9D3EA" android:strokeWidth="1.6" android:strokeLineCap="round"
+        android:pathData="M31,50 L54,72 M46,50 L54,72 M62,50 L54,72 M77,50 L54,72" />
+    <!-- jumper -->
+    <path android:fillColor="#FFC93C12" android:pathData="M54,70 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+    <path android:fillColor="#FFC93C12" android:pathData="M50,76 L58,76 L56,86 L52,86 Z" />
+</vector>

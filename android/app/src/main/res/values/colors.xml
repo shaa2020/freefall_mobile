@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Freefall palette (from the macOS app's onboarding style). -->
+    <color name="ff_action">#FFC93C12</color>
+    <color name="ff_surface">#FFFFFFFF</color>
+    <color name="ff_stratos">#FF0E1222</color>
+    <color name="ff_sky_high">#FF8DB3EC</color>
+    <color name="ff_horizon">#FFF4A27C</color>
+    <color name="ff_launcher_bg">#FF0E1222</color>
+</resources>
