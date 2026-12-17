@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "freefall-mobile-api"
+version = "0.1.0"
+description = "Freefall Mobile development API: chat, conversations and tasks over the Freefall brain's provider layer"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [{ name = "Freefall Mobile contributors" }]
+# The Freefall brain (../brain) is installed separately with --no-deps: the
+# mobile API only uses its provider, config and redaction modules, which need
+# httpx and the standard library. See scripts/dev-start.ps1 and README.md.
+dependencies = [
+  "fastapi==0.168.1",
+  "starlette==1.10.0",
+  "pydantic==2.14.4",
+  "uvicorn==0.58.0",
+  "httpx==0.29.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0"]
+
+[project.scripts]
+freefall-mobile-api = "freefall_mobile_api.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

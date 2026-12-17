@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+backend/data/
+*.sqlite3
+*.sqlite3-*
+
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+keystore.properties
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/captures/
+android/.kotlin/
+*.iml
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+*.db
