@@ -42,12 +42,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.freefall.mobile.BuildConfig
 import app.freefall.mobile.R
-import app.freefall.mobile.data.ApiException
 import app.freefall.mobile.data.AppSettings
 import app.freefall.mobile.data.Connection
 import app.freefall.mobile.data.ConnectionMonitor
 import app.freefall.mobile.data.FreefallApi
-import app.freefall.mobile.data.ModelInfo
 import app.freefall.mobile.data.SettingsRepository
 import app.freefall.mobile.data.ThemeMode
 import app.freefall.mobile.ui.components.ConnectionBadge
@@ -67,19 +65,9 @@ fun SettingsScreen(
     val connection by monitor.state.collectAsStateWithLifecycle()
     val hasToken by settingsRepo.hasToken.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    var models by remember { mutableStateOf<List<ModelInfo>>(emptyList()) }
-    var modelsError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(connection is Connection.Online) {
         settingsRepo.refreshTokenState()
-        if (connection is Connection.Online) {
-            try {
-                models = api.models().models
-                modelsError = null
-            } catch (e: ApiException) {
-                modelsError = e.message
-            }
-        }
     }
 
     Scaffold(
@@ -169,23 +157,7 @@ fun SettingsScreen(
 
             HorizontalDivider()
             Section("Model")
-            if (models.isEmpty()) {
-                Text(
-                    modelsError ?: "Connect to a server to choose a model.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                Column(Modifier.selectableGroup()) {
-                    val selected = settings.model ?: models.firstOrNull { it.default }?.id
-                    models.forEach { m ->
-                        val label = m.id + (if (m.default) "  (server default)" else "") + (if (!m.available) "  (not configured on server)" else "")
-                        Choice(label, selected == m.id, enabled = m.available) {
-                            scope.launch { settingsRepo.setModel(if (m.default) null else m.id) }
-                        }
-                    }
-                }
-            }
+            ModelSection(api, settingsRepo, settings, online = connection is Connection.Online)
 
             HorizontalDivider()
             Section("Appearance")

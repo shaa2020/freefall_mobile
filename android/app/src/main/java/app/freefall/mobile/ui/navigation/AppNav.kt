@@ -53,6 +53,7 @@ fun AppNav(container: AppContainer, settings: AppSettings) {
                         ChatViewModel(
                             service = container.api,
                             selectedModel = { container.settings.settings.first().model },
+                            allowFallback = { container.settings.settings.first().allowFallback },
                             onNetworkTrouble = { container.connection.check() },
                         )
                     }

@@ -25,6 +25,12 @@ data class AppSettings(
     val baseUrlOverride: String?,
     /** null means the server's default model. */
     val model: String?,
+    /**
+     * Let the server answer with another model when the chosen one fails before writing
+     * anything. The reply says which model answered. A local model never hands over to a
+     * cloud provider (the server enforces that).
+     */
+    val allowFallback: Boolean = true,
 )
 
 private val Context.dataStore by preferencesDataStore(name = "freefall_settings")
@@ -35,6 +41,7 @@ class SettingsRepository(private val context: Context, private val secrets: Secr
         val theme = stringPreferencesKey("theme_mode")
         val baseUrl = stringPreferencesKey("base_url_override")
         val model = stringPreferencesKey("model")
+        val allowFallback = booleanPreferencesKey("allow_fallback")
     }
 
     private val _hasToken = MutableStateFlow(false)
@@ -47,6 +54,7 @@ class SettingsRepository(private val context: Context, private val secrets: Secr
         themeMode = this[Keys.theme]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM,
         baseUrlOverride = if (BuildConfig.ALLOW_BASE_URL_OVERRIDE) this[Keys.baseUrl] else null,
         model = this[Keys.model],
+        allowFallback = this[Keys.allowFallback] ?: true,
     )
 
     suspend fun refreshTokenState() {
@@ -70,6 +78,8 @@ class SettingsRepository(private val context: Context, private val secrets: Secr
     suspend fun setModel(model: String?) = context.dataStore.edit {
         if (model.isNullOrBlank()) it.remove(Keys.model) else it[Keys.model] = model
     }
+
+    suspend fun setAllowFallback(allow: Boolean) = context.dataStore.edit { it[Keys.allowFallback] = allow }
 
     /** Returns an error message, or null when saved. Ignored outside dev builds. */
     suspend fun setBaseUrlOverride(url: String?): String? {

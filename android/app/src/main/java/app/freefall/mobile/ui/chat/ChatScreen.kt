@@ -194,15 +194,24 @@ private fun MessageBubble(message: UiMessage) {
                     }
                 }
             }
-            val note = when (message.status) {
+            val status = when (message.status) {
                 MessageStatus.CANCELLED -> "Stopped"
                 MessageStatus.ERROR -> "Not finished"
                 else -> null
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // Which model wrote the reply; shown as soon as a backup model takes over.
+            val byModel = when {
+                isUser -> null
+                message.fallbackFromLabel != null && message.modelLabel != null ->
+                    "Answered by ${message.modelLabel}: ${message.fallbackFromLabel} was unavailable"
+                message.status != MessageStatus.STREAMING -> message.modelLabel
+                else -> null
+            }
+            val note = listOfNotNull(status, byModel).joinToString(" · ").ifEmpty { null }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.widthIn(max = 520.dp)) {
                 if (note != null) {
                     Text(note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 6.dp, top = 2.dp))
+                        modifier = Modifier.weight(1f, fill = false).padding(start = 6.dp, top = 2.dp))
                 }
                 if (!isUser && message.text.isNotEmpty() && message.status != MessageStatus.STREAMING) {
                     IconButton(

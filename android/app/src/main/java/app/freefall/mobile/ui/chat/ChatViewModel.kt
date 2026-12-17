@@ -21,6 +21,10 @@ data class UiMessage(
     val role: Role,
     val text: String,
     val status: MessageStatus = MessageStatus.COMPLETE,
+    /** Readable name of the model that wrote this reply. */
+    val modelLabel: String? = null,
+    /** The model asked first, when it failed and [modelLabel] answered instead. */
+    val fallbackFromLabel: String? = null,
 ) {
     enum class Role { USER, ASSISTANT }
 }
@@ -51,6 +55,7 @@ class ChatViewModel(
     private val service: ChatService,
     private val selectedModel: suspend () -> String?,
     private val onNetworkTrouble: () -> Unit = {},
+    private val allowFallback: suspend () -> Boolean = { false },
 ) : ViewModel() {
     private val _state = MutableStateFlow(ChatUiState())
     val state: StateFlow<ChatUiState> = _state
@@ -120,6 +125,8 @@ class ChatViewModel(
                                     "error", "streaming" -> MessageStatus.ERROR
                                     else -> MessageStatus.COMPLETE
                                 },
+                                modelLabel = if (m.role == "user") null else m.modelLabel ?: m.model,
+                                fallbackFromLabel = m.fallbackFromLabel ?: m.fallbackFrom,
                             )
                         },
                     )
@@ -140,7 +147,7 @@ class ChatViewModel(
         streamJob = viewModelScope.launch {
             var replyId = reply.id
             try {
-                service.chat(text, _state.value.conversationId, selectedModel()).collect { event ->
+                service.chat(text, _state.value.conversationId, selectedModel(), allowFallback()).collect { event ->
                     when (event) {
                         is ChatEvent.Started -> {
                             val oldId = replyId
@@ -153,16 +160,24 @@ class ChatViewModel(
                                     messages = s.messages.map { m ->
                                         when (m.id) {
                                             userMsg.id -> m.copy(id = event.task.userMessageId)
-                                            oldId -> m.copy(id = replyId)
+                                            oldId -> m.copy(id = replyId, modelLabel = event.task.modelLabel ?: event.task.model)
                                             else -> m
                                         }
                                     },
                                 )
                             }
                         }
+                        is ChatEvent.Fallback -> {
+                            val f = event.data
+                            _state.update { it.copy(model = f.toModel) }
+                            updateReply(replyId) {
+                                it.copy(modelLabel = f.toLabel ?: f.toModel, fallbackFromLabel = f.fromLabel ?: f.fromModel)
+                            }
+                        }
                         is ChatEvent.Delta -> updateReply(replyId) { it.copy(text = it.text + event.text) }
                         is ChatEvent.Done -> {
-                            updateReply(replyId) { it.copy(status = MessageStatus.COMPLETE) }
+                            val label = event.data.modelLabel ?: event.data.model
+                            updateReply(replyId) { it.copy(status = MessageStatus.COMPLETE, modelLabel = label ?: it.modelLabel) }
                             finish()
                         }
                         is ChatEvent.Cancelled -> {

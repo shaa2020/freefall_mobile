@@ -125,4 +125,52 @@ class FreefallApiTest {
             assertTrue(e.nextStep!!.contains("adb reverse"))
         }
     }
+
+    @Test fun fallbackEventIsDecodedAndAllowFallbackIsSent() = runBlocking {
+        val sse = buildString {
+            append("event: task\ndata: {\"task_id\":\"t1\",\"conversation_id\":\"c1\",\"user_message_id\":\"u1\",\"assistant_message_id\":\"a1\",\"model\":\"anthropic:claude-opus-5-5\",\"model_label\":\"Claude Opus 5.5\"}\n\n")
+            append("event: fallback\ndata: {\"from_model\":\"anthropic:claude-opus-5-5\",\"from_label\":\"Claude Opus 5.5\",\"to_model\":\"openai:gpt-6-luna\",\"to_label\":\"GPT-6 Luna\",\"code\":\"provider_unavailable\",\"message\":\"The AI provider could not be reached.\"}\n\n")
+            append("event: delta\ndata: {\"text\":\"ok\"}\n\n")
+            append("event: done\ndata: {\"message_id\":\"a1\",\"model\":\"openai:gpt-6-luna\",\"model_label\":\"GPT-6 Luna\",\"usage\":{}}\n\n")
+        }
+        server.enqueue(MockResponse.Builder().code(200).addHeader("Content-Type", "text/event-stream").body(sse).build())
+        val events = api.chat("hi", null, null, allowFallback = true).toList()
+        val fb = events.filterIsInstance<ChatEvent.Fallback>().single().data
+        assertEquals("GPT-6 Luna", fb.toLabel)
+        assertEquals("provider_unavailable", fb.code)
+        assertEquals("openai:gpt-6-luna", (events.last() as ChatEvent.Done).data.model)
+        assertTrue(server.takeRequest().body!!.utf8().contains("\"allow_fallback\":true"))
+    }
+
+    @Test fun fallbackIsNotRequestedByDefault() = runBlocking {
+        server.enqueue(MockResponse.Builder().code(200).body("event: cancelled\ndata: {\"message_id\":\"a1\"}\n\n").build())
+        api.chat("hi", null, null).toList()
+        assertTrue(!server.takeRequest().body!!.utf8().contains("allow_fallback"))
+    }
+
+    @Test fun modelsWithStatusAndFromOlderServers() = runBlocking {
+        server.enqueue(json(200, """{"models":[
+            {"id":"anthropic:claude-opus-5-5","label":"Claude Opus 5.5","provider":"anthropic","provider_name":"Anthropic","local":false,"default":true,"available":true,"status":"ready","status_message":null},
+            {"id":"ollama:llama3.2:latest","label":"llama3.2:latest","provider":"ollama","provider_name":"Ollama","local":true,"default":false,"available":false,"status":"unreachable","status_message":"The server cannot reach Ollama."}
+        ],"fallback":{"max":2,"order":null}}"""))
+        val list = api.models()
+        assertEquals("Claude Opus 5.5", list.models[0].displayName)
+        assertTrue(list.models[1].local && !list.models[1].available)
+        assertEquals(2, list.fallback!!.max)
+        server.enqueue(json(200, """{"models":[{"id":"dev:echo","default":true,"available":true}]}"""))
+        val old = api.models().models.single()
+        assertEquals("dev:echo", old.displayName)
+        assertEquals("unknown", old.status)
+    }
+
+    @Test fun checkProvidersPostsAndReturnsFreshModels() = runBlocking {
+        server.enqueue(json(200, """{"providers":[{"id":"anthropic","name":"Anthropic","local":false,"configured":true,"status":"ready","checked_at":1.0,"models_listed":3}],
+            "models":[{"id":"anthropic:claude-opus-5-5","available":true,"status":"ready"}]}"""))
+        val check = api.checkProviders()
+        assertEquals("ready", check.providers.single().status)
+        assertEquals(3, check.providers.single().modelsListed)
+        val req = server.takeRequest()
+        assertEquals("POST", req.method)
+        assertEquals("/v1/providers/check", req.url.encodedPath)
+    }
 }

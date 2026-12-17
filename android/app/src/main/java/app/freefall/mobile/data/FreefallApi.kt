@@ -39,6 +39,9 @@ class FreefallApi(
     suspend fun me(): Me = get("v1/me")
     suspend fun models(): ModelList = get("v1/models")
 
+    /** Ask the server to check its providers again now (it limits how often). */
+    suspend fun checkProviders(): ProviderCheck = send("POST", "v1/providers/check", "{}")
+
     suspend fun conversations(query: String? = null): ConversationList =
         get("v1/conversations") { if (!query.isNullOrBlank()) addQueryParameter("q", query.trim()) }
 
@@ -59,8 +62,8 @@ class FreefallApi(
      * Send a message and stream the reply. Cancelling the collector closes the
      * connection, which also stops the reply on the server.
      */
-    override fun chat(message: String, conversationId: String?, model: String?): Flow<ChatEvent> = flow {
-        val body = json.encodeToString(ChatRequest.serializer(), ChatRequest(message, conversationId, model))
+    override fun chat(message: String, conversationId: String?, model: String?, allowFallback: Boolean): Flow<ChatEvent> = flow {
+        val body = json.encodeToString(ChatRequest.serializer(), ChatRequest(message, conversationId, model, allowFallback))
         val call = streamClient.newCall(
             request("POST", url("v1/chat"), body.toRequestBody(JSON)).newBuilder()
                 .header("Accept", "text/event-stream").build(),
@@ -105,6 +108,7 @@ class FreefallApi(
     private fun decode(event: SseParser.Event): ChatEvent? = try {
         when (event.name) {
             "task" -> ChatEvent.Started(json.decodeFromString(TaskStarted.serializer(), event.data))
+            "fallback" -> ChatEvent.Fallback(json.decodeFromString(FallbackData.serializer(), event.data))
             "delta" -> ChatEvent.Delta(json.decodeFromString(DeltaData.serializer(), event.data).text)
             "done" -> ChatEvent.Done(json.decodeFromString(DoneData.serializer(), event.data))
             "error" -> ChatEvent.Failed(json.decodeFromString(ErrorBody.serializer(), event.data))

@@ -6,6 +6,7 @@ import app.freefall.mobile.data.ChatService
 import app.freefall.mobile.data.ConversationDetail
 import app.freefall.mobile.data.DoneData
 import app.freefall.mobile.data.ErrorBody
+import app.freefall.mobile.data.FallbackData
 import app.freefall.mobile.data.StoredMessage
 import app.freefall.mobile.data.TaskStarted
 import kotlinx.coroutines.Dispatchers
@@ -35,10 +36,12 @@ class ChatViewModelTest {
     private class FakeService : ChatService {
         var script: (String) -> Flow<ChatEvent> = { flow { } }
         val sent = mutableListOf<Pair<String, String?>>()
+        val fallbackAllowed = mutableListOf<Boolean>()
         val cancelled = mutableListOf<String>()
         var stream: Channel<ChatEvent>? = null
-        override fun chat(message: String, conversationId: String?, model: String?): Flow<ChatEvent> {
+        override fun chat(message: String, conversationId: String?, model: String?, allowFallback: Boolean): Flow<ChatEvent> {
             sent += message to conversationId
+            fallbackAllowed += allowFallback
             return script(message)
         }
         override suspend fun cancel(taskId: String) {
@@ -51,6 +54,10 @@ class ChatViewModelTest {
             listOf(
                 StoredMessage("m1", id, "user", "hello", "complete", createdAt = 1.0),
                 StoredMessage("m2", id, "assistant", "partial", "cancelled", createdAt = 2.0),
+                StoredMessage(
+                    "m3", id, "assistant", "backup reply", "complete", model = "openai:gpt-6-luna", createdAt = 3.0,
+                    modelLabel = "GPT-6 Luna", fallbackFrom = "anthropic:claude-opus-5-5", fallbackFromLabel = "Claude Opus 5.5",
+                ),
             ),
         )
     }
@@ -144,7 +151,7 @@ class ChatViewModelTest {
         vm.load("c9"); advanceUntilIdle()
         val s = vm.state.value
         assertEquals("c9", s.conversationId)
-        assertEquals(listOf(MessageStatus.COMPLETE, MessageStatus.CANCELLED), s.messages.map { it.status })
+        assertEquals(listOf(MessageStatus.COMPLETE, MessageStatus.CANCELLED, MessageStatus.COMPLETE), s.messages.map { it.status })
     }
 
     @Test fun blankInputCannotBeSent() = runTest(dispatcher) {
@@ -152,5 +159,51 @@ class ChatViewModelTest {
         assertFalse(vm.state.value.canSend)
         vm.send(); advanceUntilIdle()
         assertTrue(service.sent.isEmpty())
+    }
+
+    @Test fun fallbackNamesTheModelThatAnswered() = runTest(dispatcher) {
+        val fb = FallbackData("anthropic:claude-opus-5-5", "Claude Opus 5.5", "openai:gpt-6-luna", "GPT-6 Luna",
+            "provider_unavailable", "The AI provider could not be reached.")
+        service.script = { flow {
+            emit(ChatEvent.Started(TaskStarted("t1", "c1", "u1", "a1", "anthropic:claude-opus-5-5", "Claude Opus 5.5")))
+            emit(ChatEvent.Fallback(fb))
+            emit(ChatEvent.Delta("Backup answer"))
+            emit(ChatEvent.Done(DoneData("a1", model = "openai:gpt-6-luna", modelLabel = "GPT-6 Luna")))
+        } }
+        vm = ChatViewModel(service, selectedModel = { null }, allowFallback = { true })
+        vm.onInputChange("hello")
+        vm.send()
+        advanceUntilIdle()
+        val reply = vm.state.value.messages.last()
+        assertEquals("Backup answer", reply.text)
+        assertEquals("GPT-6 Luna", reply.modelLabel)
+        assertEquals("Claude Opus 5.5", reply.fallbackFromLabel)
+        assertEquals("openai:gpt-6-luna", vm.state.value.model)
+        assertEquals(listOf(true), service.fallbackAllowed)
+        assertNull(vm.state.value.error)
+    }
+
+    @Test fun repliesNameTheirModelAndFallbackIsOffUnlessAllowed() = runTest(dispatcher) {
+        service.script = { flow {
+            emit(ChatEvent.Started(TaskStarted("t1", "c1", "u1", "a1", "dev:echo", "Echo (development)")))
+            emit(ChatEvent.Delta("Hi"))
+            emit(ChatEvent.Done(DoneData("a1", model = "dev:echo", modelLabel = "Echo (development)")))
+        } }
+        vm.onInputChange("hello")
+        vm.send()
+        advanceUntilIdle()
+        val reply = vm.state.value.messages.last()
+        assertEquals("Echo (development)", reply.modelLabel)
+        assertNull(reply.fallbackFromLabel)
+        assertEquals(listOf(false), service.fallbackAllowed) // the default lambda: never unless the user allows it
+    }
+
+    @Test fun storedBackupRepliesKeepTheirNote() = runTest(dispatcher) {
+        vm.load("c9")
+        advanceUntilIdle()
+        val backup = vm.state.value.messages.last()
+        assertEquals("GPT-6 Luna", backup.modelLabel)
+        assertEquals("Claude Opus 5.5", backup.fallbackFromLabel)
+        assertNull(vm.state.value.messages.first().modelLabel) // user messages have no model
     }
 }
